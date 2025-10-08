@@ -1,0 +1,5 @@
+_target
+.lake
+**/__pycache__/
+*.py[cod]
+.git

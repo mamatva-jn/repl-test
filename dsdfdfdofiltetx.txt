@@ -1,0 +1,37 @@
+# Lean + mathlib base image (includes elan/lake/Lean)
+FROM leanprovercommunity/mathlib:latest
+
+# ---- OS deps (cvc5 + z3 + python) ----
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3 python3-pip python3-venv curl ca-certificates time z3 cvc5 \
+    && rm -rf /var/lib/apt/lists/*
+
+# ---- App files ----
+WORKDIR /srv/app
+# Copy Lean project files (names must match exactly)
+COPY lakefile.lean ./lakefile.lean
+COPY lean-toolchain ./lean-toolchain
+
+# Pin a lake workspace (avoids permissions issues)
+RUN mkdir -p /root/.cache && chown -R root:root /srv/app
+
+# Fetch deps and prebuild (warm cache)
+RUN lake update
+RUN lake build || true   # allow partial build; REPL can still start
+
+# ---- Python layer ----
+COPY requirements.txt ./requirements.txt
+RUN pip3 install --break-system-packages -r requirements.txt
+
+# Copy your server
+COPY server.py ./server.py
+
+# ---- Env for your server ----
+ENV PORT=8080
+ENV LEAN_PROJECT_ROOT=/srv/app
+
+# Health check endpoint is /health (Cloud Run probes traffic by default)
+
+EXPOSE 8080
+CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "1"]
